@@ -1,6 +1,10 @@
-import { useState, useEffect } from "react"
+import { useState, useEffect, Fragment } from "react"
 import * as XLSX from "xlsx"
 import { saveAs } from "file-saver"
+type TableDataType = Record<
+  string,
+  Record<string, number>
+>
 type RecordType = {
   month: string
   year: string
@@ -25,7 +29,7 @@ const [filterYear, setFilterYear] = useState("")
 const [filterForm, setFilterForm] = useState("")
 const [reportData, setReportData] = useState<RecordType[]>([])
 const [tableData, setTableData] =
-  useState<Record<string, string>>({})
+  useState<TableDataType>({})
 
 const [selectedRecord, setSelectedRecord] =
   useState<RecordType | null>(null)
@@ -37,7 +41,8 @@ const filteredData = (reportData as RecordType[]).filter((item: RecordType) =>
   (filterForm === "" || item.formGroup === filterForm)
 )
 const handleSave = () => {
-  const oldData: RecordType[] = JSON.parse(
+  console.log("SAVE tableData:", tableData)
+  const oldData = JSON.parse(
     localStorage.getItem("health-data") || "[]"
   )
 
@@ -50,8 +55,8 @@ const handleSave = () => {
     tableData
   }
 
-  const existingIndex = oldData.findIndex(
-    (item) =>
+  const index = oldData.findIndex(
+    (item: RecordType) =>
       item.month === month &&
       item.year === year &&
       item.group === group &&
@@ -59,22 +64,13 @@ const handleSave = () => {
       item.formGroup === formGroup
   )
 
-  if (existingIndex !== -1) {
-    oldData[existingIndex] = newRecord
-
-    console.log("Updated existing record")
+  if (index !== -1) {
+    oldData[index] = newRecord
   } else {
     oldData.push(newRecord)
-
-    console.log("Created new record")
   }
 
-  localStorage.setItem(
-    "health-data",
-    JSON.stringify(oldData)
-  )
-
-  console.log("Saved Successfully", newRecord)
+  localStorage.setItem("health-data", JSON.stringify(oldData))
 }
 const handleEdit = (record: RecordType) => {
   setMonth(record.month)
@@ -82,8 +78,9 @@ const handleEdit = (record: RecordType) => {
   setGroup(record.group)
   setOrgUnit(record.orgUnit)
   setFormGroup(record.formGroup)
-  setTableData(record.tableData || {})
-
+  setTableData(
+    (record.tableData as unknown as TableDataType) || {}
+  )
   setPage("Data Entry")
 }
 const handleDelete = (index: number) => {
@@ -213,35 +210,54 @@ useEffect(() => {
   )
 
   if (foundRecord) {
-    setTableData(foundRecord.tableData || {})
-
-    console.log("Loaded existing record", foundRecord)
+    const safeTableData =
+      foundRecord.tableData || {}
+      setTableData(
+        safeTableData as unknown as TableDataType
+      )
+    console.log("Loaded record", foundRecord)
   } else {
     setTableData({})
-
-    console.log("No record found")
   }
 }, [month, year, group, orgUnit, formGroup])
 
 
 const formGroups = {
   "Form 1": [
-    {
-      title: "1. Primary Health Care",
-      columns: [
-        "Value"
-      ],
-      indicators: [
-        "01.01 New OPD patients",
-        "01.02 New OPD patients aged 60 and above",
-        "01.03 OPD patients (new + old)",
-        "01.04 Field visits (number of villages/wards)",
-        "01.05 Patients during field visits (new + old)",
-        "01.06 Patients referred to higher levels (clinic + field visit)",
-        "01.07 CHW activities carried out jointly with BHSP"
-      ]
-    }
-  ],
+  {
+    title: "1. Primary Health Care",
+    columns: ["Value"],
+    indicators: [
+      "01.01 New OPD patients",
+      "01.02 New OPD patients aged 60 and above",
+      "01.03 OPD patients (new + old)",
+      "01.04 Field visits (number of villages/wards)",
+      "01.05 Patients during field visits (new + old)",
+      "01.06 Patients referred to higher levels (clinic + field visit)",
+      "01.07 CHW activities carried out jointly with BHSP"
+    ]
+  },
+
+  {
+    title: "2. Maternal and Reproductive Health",
+    columns: ["Value"],
+    indicators: [
+      "02.01 Pregnant women newly registered",
+      "02.02 Pregnant women newly registered at around 12 weeks of pregnancy",
+      "02.03 Newly registered pregnant women who become pregnant within 24 months of the last delivery",
+      "02.04 Pregnant women received ANC (new + old)",
+      "02.05 Home deliveries by Reporting SBA",
+      "02.06 Institutional Deliveries",
+      "02.08 Mothers received at least 4 ANC (delivered by BHS and others)",
+      "02.09 Mothers received uterotonic drugs immediately after delivery",
+      "02.10 Mothers received postnatal care from BHS within 48 hours of delivery (new)",
+      "02.11 Mothers received postnatal care from BHSP within 42 days of delivery (new + old)",
+      "02.12 Mothers referred to higher levels by BHS (during pregnancy, delivery and postnatal period)",
+      "02.14 Home deliveries by AMW",
+      "02.15 Mothers referred to higher levels by AMW (during pregnancy, delivery and postnatal period)"
+    ]
+  }
+],
 
   "Form 2": [
     {
@@ -530,20 +546,22 @@ const groupNames: Record<string, string> = {
       </td>
 
       {table.columns.map((_, c) => {
-        const key = `${i}-${j}-${c}`
 
         return (
           <td key={c}>
             <input
-              type="text"
-              value={tableData[key] || ""}
-              onChange={(e) => {
-                setTableData({
-                  ...tableData,
-                  [key]: e.target.value
-                })
-              }}
-            />
+  type="number"
+  value={tableData?.[table.title]?.[item] || ""}
+  onChange={(e) => {
+    setTableData({
+      ...tableData,
+      [table.title]: {
+        ...tableData?.[table.title],
+        [item]: Number(e.target.value)
+      }
+    })
+  }}
+/>
           </td>
         )
       })}
@@ -779,22 +797,46 @@ const groupNames: Record<string, string> = {
       </thead>
 
       <tbody>
-      {formGroups[selectedRecord.formGroup as FormKey]?.[0]?.indicators.map(
-  (item, index) => (
-    <tr key={index}>
-      <td style={{ textAlign: "left", padding: "6px" }}>
-        {item}
-      </td>
+  {formGroups[selectedRecord.formGroup as FormKey]?.map(
+    (table, tableIndex) => (
+      <Fragment key={tableIndex}>
+        <tr>
+          <td
+            colSpan={2}
+            style={{
+              background: "#eee",
+              fontWeight: "bold"
+            }}
+          >
+            {table.title}
+          </td>
+        </tr>
+{table.indicators.map((item, index) => {
+         const value =
+         (
+           selectedRecord.tableData?.[
+             table.title
+           ] as Record<string, number> | undefined
+         )?.[item] ?? 0
+          return (
+            <tr key={`${tableIndex}-${index}`}>
+              <td
+                style={{
+                  textAlign: "left",
+                  padding: "6px"
+                }}
+              >
+                {item}
+              </td>
 
-      <td>
-  {String(
-    Object.values(selectedRecord.tableData || {})[index] || 0
+              <td>{value}</td>
+            </tr>
+          )
+        })}
+      </Fragment>
+    )
   )}
-</td>
-    </tr>
-  )
-)}
-      </tbody>
+</tbody>
     </table>
 
   </div>
