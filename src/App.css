@@ -173,12 +173,34 @@
     border: 5px solid transparent;
   }
 
-  &::before {
-    left: 0;
-    border-left-color: var(--border);
+  @media print {
+
+    body {
+      margin: 0;
+      padding: 0;
+    }
+  
+    body * {
+      visibility: hidden !important;
+    }
+  
+    #print-area,
+    #print-area * {
+      visibility: visible !important;
+    }
+  
+    #print-area {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      min-height: 100vh;
+      background: white;
+      padding: 20px;
+      z-index: 99999;
+      overflow: visible;
+    }
+  
+    #print-area button {
+      display: none !important;
+    }
   }
-  &::after {
-    right: 0;
-    border-right-color: var(--border);
-  }
-}

@@ -1,32 +1,43 @@
 import { useState, useEffect } from "react"
+import * as XLSX from "xlsx"
+import { saveAs } from "file-saver"
+type RecordType = {
+  month: string
+  year: string
+  group: string
+  orgUnit: string
+  formGroup: FormKey
+  tableData?: Record<string, string>
+}
+type FormKey = "Form 1" | "Form 2" | "Form 3"
 
 function App() {
   const [page, setPage] = useState("Data Entry")
 const [orgUnit, setOrgUnit] = useState("ဆည်တို (Main)")
-const [formGroup, setFormGroup] = useState("Form 1")
+const [formGroup, setFormGroup] = useState<FormKey>("Form 1")
 const [group, setGroup] = useState("Group A")
 const [month, setMonth] = useState("")
 const [year, setYear] = useState("")
-const [savedData, setSavedData] = useState([])
 const [filterGroup, setFilterGroup] = useState("")
 const [filterOrgUnit, setFilterOrgUnit] = useState("")
 const [filterMonth, setFilterMonth] = useState("")
 const [filterYear, setFilterYear] = useState("")
 const [filterForm, setFilterForm] = useState("")
-const [reportData, setReportData] = useState([])
-const [opdPatients, setOpdPatients] = useState("")
-const [tableData, setTableData] = useState({})
-const filteredData = reportData.filter((item) => {
-  return (
-    (filterGroup === "" || item.group === filterGroup) &&
-    (filterOrgUnit === "" || item.orgUnit === filterOrgUnit) &&
-    (filterMonth === "" || item.month === filterMonth) &&
-    (filterYear === "" || item.year === filterYear) &&
-    (filterForm === "" || item.formGroup === filterForm)
-  )
-})
+const [reportData, setReportData] = useState<RecordType[]>([])
+const [tableData, setTableData] =
+  useState<Record<string, string>>({})
+
+const [selectedRecord, setSelectedRecord] =
+  useState<RecordType | null>(null)
+const filteredData = (reportData as RecordType[]).filter((item: RecordType) =>
+  (filterGroup === "" || item.group === filterGroup) &&
+  (filterOrgUnit === "" || item.orgUnit === filterOrgUnit) &&
+  (filterMonth === "" || item.month === filterMonth) &&
+  (filterYear === "" || item.year === filterYear) &&
+  (filterForm === "" || item.formGroup === filterForm)
+)
 const handleSave = () => {
-  const oldData = JSON.parse(
+  const oldData: RecordType[] = JSON.parse(
     localStorage.getItem("health-data") || "[]"
   )
 
@@ -65,6 +76,117 @@ const handleSave = () => {
 
   console.log("Saved Successfully", newRecord)
 }
+const handleEdit = (record: RecordType) => {
+  setMonth(record.month)
+  setYear(record.year)
+  setGroup(record.group)
+  setOrgUnit(record.orgUnit)
+  setFormGroup(record.formGroup)
+  setTableData(record.tableData || {})
+
+  setPage("Data Entry")
+}
+const handleDelete = (index: number) => {
+  const allData: RecordType[] = JSON.parse(
+    localStorage.getItem("health-data") || "[]"
+  )
+
+  allData.splice(index, 1)
+
+  localStorage.setItem(
+    "health-data",
+    JSON.stringify(allData)
+  )
+
+  setReportData(allData)
+
+  setSelectedRecord(null)
+}
+const handlePrint = () => {
+  const printContent = document.getElementById("print-area")
+
+  if (!printContent) return
+
+  const printWindow = window.open("", "_blank")
+
+  if (!printWindow) return
+
+  printWindow.document.write(`
+    <html>
+      <head>
+        <title>Health Report</title>
+
+        <style>
+          body {
+            font-family: Arial, sans-serif;
+            padding: 20px;
+          }
+
+          h3 {
+            margin-bottom: 20px;
+          }
+
+          table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+          }
+
+          th, td {
+            border: 1px solid #000;
+            padding: 8px;
+            text-align: left;
+          }
+
+          th {
+            background: #f2f2f2;
+          }
+
+          button {
+            display: none;
+          }
+        </style>
+      </head>
+
+      <body>
+        ${printContent.innerHTML}
+      </body>
+    </html>
+  `)
+
+  printWindow.document.close()
+
+  printWindow.focus()
+
+  printWindow.print()
+
+  printWindow.close()
+}
+const exportToExcel = () => {
+  const cleanData = filteredData.map((item) => ({
+    "လ": item.month,
+    "နှစ်": item.year,
+    "အုပ်စု": groupNames[item.group] || item.group,
+    "ကျန်းမာရေးဌာန": item.orgUnit,
+    "ဖောင်": item.formGroup
+  }))
+
+  const ws = XLSX.utils.json_to_sheet(cleanData)
+
+  const wb = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(wb, ws, "Report")
+
+  const excelBuffer = XLSX.write(wb, {
+    bookType: "xlsx",
+    type: "array"
+  })
+
+  const data = new Blob([excelBuffer], {
+    type: "application/octet-stream"
+  })
+
+  saveAs(data, "health-report.xlsx")
+}
 useEffect(() => {
   if (page === "Reports") {
     const data = JSON.parse(
@@ -77,12 +199,12 @@ useEffect(() => {
   }
 }, [page])
 useEffect(() => {
-  const allData = JSON.parse(
+  const allData: RecordType[] = JSON.parse(
     localStorage.getItem("health-data") || "[]"
   )
 
   const foundRecord = allData.find(
-    (item) =>
+    (item: RecordType) =>
       item.month === month &&
       item.year === year &&
       item.group === group &&
@@ -148,7 +270,7 @@ const formGroups = {
     }
   ]
 }
-const groupNames = {
+const groupNames: Record<string, string> = {
   "Group A": "ဆည်တို SH",
   "Group B": "ကျောက်တန်း SH",
   "Group C": "ရုံးတော RHC",
@@ -224,24 +346,43 @@ const groupNames = {
 
   
   return (
-    <div style={{ display: "flex", height: "100vh" }}>
-
-      {/* Sidebar */}
-      <div style={{
-        width: "220px",
-        background: "#0d6efd",
-        color: "white",
-        padding: "15px"
-      }}>
+    <div style={{ display: "flex", minHeight: "100vh" }}>
+  
+     {/* Sidebar */}
+<div style={{
+  width: "220px",
+  background: "#0d6efd",
+  color: "white",
+  padding: "20px",
+  boxShadow: "2px 0 10px rgba(0,0,0,0.15)"
+}}>
         <h2>Menu</h2>
 
-        <p onClick={() => setPage("Data Entry")} style={{ cursor: "pointer" }}>
-          Data Entry
-        </p>
+        <p
+  onClick={() => setPage("Data Entry")}
+  style={{
+    cursor: "pointer",
+    padding: "10px",
+    borderRadius: "6px",
+    marginBottom: "6px",
+    background: page === "Data Entry" ? "rgba(255,255,255,0.2)" : "transparent"
+  }}
+>
+  Data Entry
+</p>
 
-        <p onClick={() => setPage("Reports")} style={{ cursor: "pointer" }}>
-          Reports
-        </p>
+<p
+  onClick={() => setPage("Reports")}
+  style={{
+    cursor: "pointer",
+    padding: "10px",
+    borderRadius: "6px",
+    marginBottom: "6px",
+    background: page === "Reports" ? "rgba(255,255,255,0.2)" : "transparent"
+  }}
+>
+  Reports
+</p>
         <br />
 
 <label>ကျန်းမာရေးဌာန</label>
@@ -292,7 +433,7 @@ const groupNames = {
 
 <select
   value={formGroup}
-  onChange={(e) => setFormGroup(e.target.value)}
+  onChange={(e) => setFormGroup(e.target.value as FormKey)}
   style={{ width: "100%", padding: "5px" }}
 >
   <option value="Form 1">Form 1</option>
@@ -302,7 +443,11 @@ const groupNames = {
       </div>
 
       {/* Main Content */}
-      <div style={{ flex: 1, padding: "20px" }}>
+<div style={{
+  flex: 1,
+  padding: "25px",
+  background: "#f5f6fa"
+}}>
         <h1>Health Data System</h1>
 
         <h2>{page}</h2>
@@ -339,17 +484,35 @@ const groupNames = {
   {formGroups[formGroup]?.map((table, i) => (
     <div key={i} style={{ marginBottom: "25px" }}>
 
-      <h3>{table.title}</h3>
+<h3>{table.title}</h3>
 
-      <table border={1} width="100%">
-      <thead>
-  <tr>
-    <th style={{ textAlign: "left" }}>
+<table
+  style={{
+    width: "100%",
+    borderCollapse: "collapse",
+    background: "white",
+    borderRadius: "10px",
+    overflow: "hidden",
+    boxShadow: "0 2px 8px rgba(0,0,0,0.1)"
+  }}
+>
+     <thead>
+  <tr style={{ background: "#0d6efd", color: "white" }}>
+    <th style={{ textAlign: "left", padding: "12px" }}>
       Indicator
     </th>
 
     {table.columns.map((column, c) => (
-      <th key={c}>{column}</th>
+      <th
+        key={c}
+        style={{
+          padding: "12px",
+          textAlign: "center",
+          whiteSpace: "nowrap"
+        }}
+      >
+        {column}
+      </th>
     ))}
   </tr>
 </thead>
@@ -366,7 +529,7 @@ const groupNames = {
         {item}
       </td>
 
-      {table.columns.map((column, c) => {
+      {table.columns.map((_, c) => {
         const key = `${i}-${j}-${c}`
 
         return (
@@ -401,10 +564,25 @@ const groupNames = {
 {page === "Reports" && (
   <div style={{ marginTop: "20px" }}>
 
-    <h3>Saved Records ({reportData.length})</h3>
-    <div style={{ marginBottom: "20px" }}>
+<h3>Saved Records ({reportData.length})</h3>
 
-  {/* Group Filter */}
+<button
+  onClick={exportToExcel}
+  style={{
+    marginTop: "10px",
+    padding: "8px 15px",
+    background: "#198754",
+    color: "white",
+    border: "none",
+    borderRadius: "5px",
+    cursor: "pointer"
+  }}
+>
+  Export to Excel
+</button>
+
+<div style={{ marginBottom: "20px" }}>
+  {/* Filters start here */}
   <select onChange={(e) => setFilterGroup(e.target.value)}>
     <option value="">All Group</option>
     <option value="Group A">ဆည်တို SH</option>
@@ -448,27 +626,179 @@ const groupNames = {
       style={{ borderCollapse: "collapse" }}
     >
       <thead>
+      <tr>
+  <th>Month</th>
+  <th>Year</th>
+  <th>Group</th>
+  <th>Org Unit</th>
+  <th>Form</th>
+  <th>Action</th>
+</tr>
+      </thead>
+
+      <tbody>
+  {filteredData.map((record, index) => (
+    <tr
+      key={index}
+      onClick={() => setSelectedRecord(record)}
+      style={{
+        cursor: "pointer",
+        background: index % 2 === 0 ? "#ffffff" : "#f8f9fa"
+      }}
+      onMouseOver={(e) => {
+        e.currentTarget.style.background = "#eaf1ff"
+      }}
+      onMouseOut={(e) => {
+        e.currentTarget.style.background =
+          index % 2 === 0 ? "#ffffff" : "#f8f9fa"
+      }}
+    >
+      <td style={{ padding: "10px", borderBottom: "1px solid #eee" }}>
+        {record.month}
+      </td>
+
+      <td style={{ padding: "10px", borderBottom: "1px solid #eee" }}>
+        {record.year}
+      </td>
+
+      <td style={{ padding: "10px", borderBottom: "1px solid #eee" }}>
+        {groupNames[record.group] || record.group}
+      </td>
+
+      <td style={{ padding: "10px", borderBottom: "1px solid #eee" }}>
+        {record.orgUnit}
+      </td>
+
+      <td style={{ padding: "10px", borderBottom: "1px solid #eee" }}>
+  {record.formGroup}
+</td>
+
+<td style={{ padding: "10px", borderBottom: "1px solid #eee" }}>
+  <button
+    onClick={(e) => {
+      e.stopPropagation()
+      handleEdit(record)
+    }}
+    style={{
+      background: "#0d6efd",
+      color: "white",
+      border: "none",
+      padding: "6px 10px",
+      borderRadius: "5px",
+      cursor: "pointer",
+      marginRight: "5px"
+    }}
+  >
+    Edit
+  </button>
+
+  <button
+    onClick={(e) => {
+      e.stopPropagation()
+      handleDelete(index)
+    }}
+    style={{
+      background: "#dc3545",
+      color: "white",
+      border: "none",
+      padding: "6px 10px",
+      borderRadius: "5px",
+      cursor: "pointer"
+    }}
+  >
+    Delete
+  </button>
+</td>
+
+</tr>
+))}
+</tbody>
+</table>
+{selectedRecord && (
+  <div
+    id="print-area"
+    style={{ marginTop: "30px" }}
+  >
+
+<h3>Record Details</h3>
+
+<button
+  onClick={handlePrint}
+  style={{
+    background: "#0d6efd",
+    color: "white",
+    border: "none",
+    padding: "10px 15px",
+    borderRadius: "5px",
+    cursor: "pointer",
+    marginBottom: "20px"
+  }}
+>
+🖨️ Print
+  </button>
+
+  <div
+    style={{
+      background: "#f8f9fa",
+      padding: "15px",
+      borderRadius: "8px",
+      display: "flex",
+      gap: "30px",
+      marginBottom: "20px",
+      flexWrap: "wrap"
+    }}
+>
+  <div>
+    <strong>Month:</strong> {selectedRecord.month}
+  </div>
+
+  <div>
+    <strong>Year:</strong> {selectedRecord.year}
+  </div>
+
+  <div>
+    <strong>Org Unit:</strong> {selectedRecord.orgUnit}
+  </div>
+
+  <div>
+    <strong>Form:</strong> {selectedRecord.formGroup}
+  </div>
+</div>
+
+    <table
+      border={1}
+      width="100%"
+      cellPadding={8}
+      style={{ borderCollapse: "collapse" }}
+    >
+      <thead>
         <tr>
-          <th>Month</th>
-          <th>Year</th>
-          <th>Group</th>
-          <th>Org Unit</th>
-          <th>Form</th>
+          <th>Indicator</th>
+          <th>Value</th>
         </tr>
       </thead>
 
       <tbody>
-    {filteredData.map((record, index) => (
-      <tr key={index}>
-        <td>{record.month}</td>
-        <td>{record.year}</td>
-        <td>{groupNames[record.group] || record.group}</td>
-        <td>{record.orgUnit}</td>
-        <td>{record.formGroup}</td>
-      </tr>
-    ))}
-  </tbody>
-</table>
+      {formGroups[selectedRecord.formGroup as FormKey]?.[0]?.indicators.map(
+  (item, index) => (
+    <tr key={index}>
+      <td style={{ textAlign: "left", padding: "6px" }}>
+        {item}
+      </td>
+
+      <td>
+  {String(
+    Object.values(selectedRecord.tableData || {})[index] || 0
+  )}
+</td>
+    </tr>
+  )
+)}
+      </tbody>
+    </table>
+
+  </div>
+)}
 
   </div>
 )}
